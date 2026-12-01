@@ -317,7 +317,7 @@ export function SettingsModal({
               <div>
                 <div className="font-bold">バージョン・GitHub 更新確認</div>
                 <div style={{ color: "var(--text-secondary)" }}>
-                  現在: v{releaseInfo?.currentVersion ?? "0.1.0"}
+                  現在: v{releaseInfo?.currentVersion ?? "1.0.0"}
                 </div>
               </div>
               <button
