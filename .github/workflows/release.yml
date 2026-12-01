@@ -8,6 +8,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
 jobs:
   build-windows:
     runs-on: windows-latest
@@ -35,6 +39,12 @@ jobs:
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "povo-windows/src-tauri -> target"
+          cache-on-failure: true
+
       - name: Install frontend dependencies
         working-directory: povo-windows
         run: npm ci
@@ -50,10 +60,12 @@ jobs:
         run: cargo test --manifest-path src-tauri/Cargo.toml
 
       - name: Build Tauri Windows installers (NSIS & MSI)
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         working-directory: povo-windows
         run: npx tauri build
 
       - name: Package Portable ZIP and SHA256SUMS
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         shell: pwsh
         run: |
           $tag = "${{ github.ref_name }}"
@@ -80,6 +92,7 @@ jobs:
           Set-Content -Path $shaPath -Value $lines -Encoding UTF8
 
       - name: Upload workflow artifacts
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
           name: povo-windows-artifacts
