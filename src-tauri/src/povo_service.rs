@@ -144,10 +144,28 @@ impl PovoService {
             self.db
                 .upsert_account_secret(account_id, None, &secret, false)?;
             if let Some(entry) = self.clients.lock().unwrap().get(account_id) {
-                entry.client.set_auth_token(new_token.to_string());
+                if entry.device_id == secret.device_id {
+                    entry.client.set_auth_token(new_token.to_string());
+                }
             }
         }
         Ok(())
+    }
+
+    pub async fn ensure_fresh_token(&self, account_id: &str) -> Result<Option<String>, ServiceError> {
+        let lock = self.account_lock(account_id);
+        let _guard = lock.lock().await;
+        let client = self.client_for_account(account_id)?;
+        let now_sec = Utc::now().timestamp();
+        let (has_token, exp) = {
+            let c = client.clone();
+            tokio::task::spawn_blocking(move || (c.auth_token().is_some(), c.expires_at())).await?
+        };
+        if should_refresh_token(exp, has_token, now_sec) {
+            self.try_refresh_token(account_id, &client).await?;
+        }
+        let c = client.clone();
+        Ok(tokio::task::spawn_blocking(move || c.auth_token()).await?)
     }
 
     // ---- Login Wizard ---------------------------------------------------
@@ -474,12 +492,12 @@ impl PovoService {
         T: Send + 'static,
         F: Fn(&PovoClient) -> Result<T, PovoError> + Send + Sync + Clone + 'static,
     {
-        // Proactively refresh if token is expired or expiring within 60s.
+        // Refresh only once expired (povo returns the same JWT when called early).
         let now_sec = Utc::now().timestamp();
         let should_refresh = {
             let c = client.clone();
             tokio::task::spawn_blocking(move || {
-                c.expires_at().map(|exp| exp <= now_sec + 60).unwrap_or(false)
+                should_refresh_token(c.expires_at(), c.auth_token().is_some(), now_sec)
             })
             .await?
         };
@@ -520,6 +538,19 @@ impl PovoService {
         account_id: &str,
         client: &Arc<PovoClient>,
     ) -> Result<(), ServiceError> {
+        // Refuse to write back a refreshed token if the account's persisted device_id changed.
+        let expected_device = self
+            .db
+            .get_account_secret(account_id)?
+            .map(|s| s.device_id);
+        let client_device = {
+            let c = client.clone();
+            tokio::task::spawn_blocking(move || c.device_id()).await?
+        };
+        if expected_device.as_deref() != Some(client_device.as_str()) {
+            return Err(ServiceError::Povo(PovoError::Unauthenticated));
+        }
+
         let c = client.clone();
         match tokio::task::spawn_blocking(move || c.refresh_token()).await? {
             Ok(tok) => {
@@ -873,5 +904,30 @@ impl PovoService {
             })
             .await?;
         Ok(serde_json::from_str(&raw).unwrap_or(Value::String(raw)))
+    }
+}
+
+pub fn should_refresh_token(expires_at: Option<i64>, has_token: bool, now_sec: i64) -> bool {
+    if !has_token {
+        return false;
+    }
+    match expires_at {
+        Some(exp) => exp <= now_sec,
+        None => true,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn token_refresh_boundary_matches_jwt_expiry() {
+        let now = 1_700_000_000;
+        assert!(!should_refresh_token(Some(now + 1), true, now));
+        assert!(should_refresh_token(Some(now), true, now));
+        assert!(should_refresh_token(Some(now - 60), true, now));
+        assert!(should_refresh_token(None, true, now));
+        assert!(!should_refresh_token(None, false, now));
     }
 }

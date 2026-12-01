@@ -306,10 +306,16 @@ pub enum ThemeMode {
     Povo,
 }
 
+fn default_ui_scale() -> f64 {
+    1.0
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
     pub theme: ThemeMode,
+    #[serde(default = "default_ui_scale")]
+    pub ui_scale: f64,
     pub minimize_to_tray: bool,
     pub autostart: bool,
     pub auto_refresh_enabled: bool,
@@ -325,6 +331,7 @@ impl Default for AppSettings {
     fn default() -> Self {
         Self {
             theme: ThemeMode::System,
+            ui_scale: 1.0,
             minimize_to_tray: true,
             autostart: false,
             auto_refresh_enabled: true,

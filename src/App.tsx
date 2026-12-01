@@ -15,6 +15,7 @@ import type { AccountSummary, AppSettings, ThemeMode } from "./types/povo";
 
 const DEFAULT_SETTINGS: AppSettings = {
   theme: "system",
+  uiScale: 1.0,
   minimizeToTray: true,
   autostart: false,
   autoRefreshEnabled: true,
@@ -107,6 +108,28 @@ export function App() {
       for (const u of unlisteners) u();
     };
   }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      let next: number | null = null;
+      if (e.key === "=" || e.key === "+") {
+        next = (settings.uiScale ?? 1.0) + 0.1;
+      } else if (e.key === "-") {
+        next = (settings.uiScale ?? 1.0) - 0.1;
+      } else if (e.key === "0") {
+        next = 1.0;
+      }
+      if (next !== null) {
+        e.preventDefault();
+        void api.setUiScale(next).then((applied) => {
+          setSettings((prev) => ({ ...prev, uiScale: applied }));
+        });
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [settings.uiScale]);
 
   async function handleRefreshAll() {
     setRefreshingAll(true);

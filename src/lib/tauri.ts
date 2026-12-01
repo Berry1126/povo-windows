@@ -87,6 +87,7 @@ export const api = {
     needsXauth: boolean;
   }) => invoke<void>("open_official_web_page", params),
 
+  setUiScale: (scale: number) => invoke<number>("set_ui_scale", { scale }),
   getSettings: () => invoke<AppSettings>("get_settings"),
   saveSettings: (settings: AppSettings) =>
     invoke<void>("save_settings", { settings }),

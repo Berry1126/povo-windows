@@ -16,6 +16,8 @@ const THEMES: { id: ThemeMode; label: string }[] = [
   { id: "povo", label: "povo カラー" },
 ];
 
+const SCALE_PRESETS = [0.8, 0.9, 1.0, 1.1, 1.25, 1.5];
+
 export function SettingsModal({
   settings,
   onSave,
@@ -28,6 +30,19 @@ export function SettingsModal({
     null
   );
   const [updateError, setUpdateError] = useState<string | null>(null);
+
+  async function previewScale(nextScale: number) {
+    const clamped = Math.round(Math.min(1.5, Math.max(0.7, nextScale)) * 100) / 100;
+    setDraft((prev) => ({ ...prev, uiScale: clamped }));
+    await api.setUiScale(clamped).catch(() => {});
+  }
+
+  async function handleCancel() {
+    if (draft.uiScale !== settings.uiScale) {
+      await api.setUiScale(settings.uiScale).catch(() => {});
+    }
+    onClose();
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -66,7 +81,7 @@ export function SettingsModal({
           <h2 className="text-base font-extrabold">アプリ設定</h2>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleCancel}
             className="rounded-lg p-1 hover:bg-black/5"
           >
             <X className="h-4 w-4" />
@@ -99,6 +114,52 @@ export function SettingsModal({
                   {t.label}
                 </button>
               ))}
+            </div>
+          </div>
+
+          {/* Display Scale */}
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="font-bold">画面の倍率（ズーム）</span>
+              <span className="font-extrabold tabular-nums">
+                {Math.round((draft.uiScale ?? 1.0) * 100)}%
+              </span>
+            </div>
+            <input
+              type="range"
+              min={70}
+              max={150}
+              step={5}
+              value={Math.round((draft.uiScale ?? 1.0) * 100)}
+              onChange={(e) =>
+                void previewScale(Number.parseInt(e.target.value, 10) / 100)
+              }
+              className="w-full accent-current"
+            />
+            <div className="grid grid-cols-6 gap-1.5">
+              {SCALE_PRESETS.map((preset) => {
+                const active = Math.abs((draft.uiScale ?? 1.0) - preset) < 0.01;
+                return (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => void previewScale(preset)}
+                    className="rounded-lg border px-2 py-1 text-center font-semibold tabular-nums"
+                    style={{
+                      backgroundColor: active
+                        ? "var(--accent-bg)"
+                        : "var(--bg-canvas)",
+                      color: active ? "var(--accent-fg)" : "var(--text-primary)",
+                      borderColor: "var(--border-strong)",
+                    }}
+                  >
+                    {Math.round(preset * 100)}%
+                  </button>
+                );
+              })}
+            </div>
+            <div style={{ color: "var(--text-muted)" }}>
+              Ctrl + / Ctrl - / Ctrl 0 でも倍率を変更できます。
             </div>
           </div>
 
@@ -306,7 +367,7 @@ export function SettingsModal({
           <div className="flex justify-end gap-2 pt-1">
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleCancel}
               className="rounded-lg border px-4 py-2 font-semibold"
               style={{ borderColor: "var(--border-strong)" }}
             >

@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, State, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt as AutostartExt};
 use tauri_plugin_opener::OpenerExt;
 
@@ -347,6 +347,9 @@ async fn open_official_web_page(
     exit_url: Option<String>,
     needs_xauth: bool,
 ) -> Result<(), String> {
+    if needs_xauth {
+        let _ = state.service.ensure_fresh_token(&account_id).await;
+    }
     webview::open_official_webview(
         &app,
         &state.service,
@@ -358,6 +361,31 @@ async fn open_official_web_page(
     )
 }
 
+fn apply_ui_scale(app: &AppHandle, scale: f64) -> f64 {
+    let clamped = (scale.clamp(0.7, 1.5) * 100.0).round() / 100.0;
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.set_zoom(clamped);
+    }
+    clamped
+}
+
+#[tauri::command]
+async fn set_ui_scale(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    scale: f64,
+) -> Result<f64, String> {
+    let clamped = apply_ui_scale(&app, scale);
+    let mut settings = state.service.db.get_settings().map_err(|e| e.to_string())?;
+    settings.ui_scale = clamped;
+    state
+        .service
+        .db
+        .save_settings(&settings)
+        .map_err(|e| e.to_string())?;
+    Ok(clamped)
+}
+
 #[tauri::command]
 async fn get_settings(state: State<'_, AppState>) -> Result<AppSettings, String> {
     state.service.db.get_settings().map_err(|e| e.to_string())
@@ -367,8 +395,9 @@ async fn get_settings(state: State<'_, AppState>) -> Result<AppSettings, String>
 async fn save_settings(
     app: AppHandle,
     state: State<'_, AppState>,
-    settings: AppSettings,
+    mut settings: AppSettings,
 ) -> Result<(), String> {
+    settings.ui_scale = apply_ui_scale(&app, settings.ui_scale);
     state
         .service
         .db
@@ -456,6 +485,12 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .manage(AppState { service })
         .setup(move |app| {
+            let initial_scale = tray_service
+                .db
+                .get_settings()
+                .map(|s| s.ui_scale)
+                .unwrap_or(1.0);
+            apply_ui_scale(app.handle(), initial_scale);
             tray::setup_tray(app.handle(), tray_service.clone())?;
             scheduler::start_background_scheduler(app.handle().clone(), scheduler_service.clone());
             Ok(())
@@ -492,6 +527,7 @@ pub fn run() {
             verify_3ds_purchase,
             download_and_open_bill_pdf,
             open_official_web_page,
+            set_ui_scale,
             get_settings,
             save_settings,
             export_accounts_file,

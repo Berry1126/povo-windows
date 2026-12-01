@@ -145,6 +145,7 @@ export type ThemeMode = "system" | "light" | "dark" | "povo";
 
 export interface AppSettings {
   theme: ThemeMode;
+  uiScale: number;
   minimizeToTray: boolean;
   autostart: boolean;
   autoRefreshEnabled: boolean;
