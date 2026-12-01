@@ -1,6 +1,6 @@
 [package]
 name = "povo-windows"
-version = "1.0.0"
+version = "1.0.1"
 description = "Unofficial multi-account manager for povo2.0 on Windows"
 authors = ["Berry1126"]
 edition = "2021"

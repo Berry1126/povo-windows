@@ -416,24 +416,11 @@ pub fn open_3ds_webview(
     Ok(())
 }
 
-pub fn map_account_status_to_user_status(status: Option<&str>) -> i64 {
-    match status
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(|s| s.to_ascii_uppercase())
-        .as_deref()
-    {
-        Some(s) if s == "SUSPENDED" || s == "INACTIVE" || s.contains("SUSPEND") => 0,
-        _ => 1,
-    }
-}
-
 pub fn build_feature_bridge_init_script(
     kind: FeatureWebApp,
     token_opt: Option<&str>,
     email_opt: Option<&str>,
     available_kb: i64,
-    user_status: i64,
 ) -> String {
     let bridge_name = kind.bridge_name();
     let numeric_version = FEATURE_APP_VERSION.split('-').next().unwrap_or("1.72.0");
@@ -450,7 +437,6 @@ pub fn build_feature_bridge_init_script(
   const _token = {token_str};
   const _email = {email_str};
   const _balanceKb = {available_kb};
-  const _userStatus = {user_status};
   const _isPovoAi = {is_povo_ai};
   const _safeCb = /^[A-Za-z_$][A-Za-z0-9_$]{{0,63}}$/;
 
@@ -482,7 +468,7 @@ pub fn build_feature_bridge_init_script(
       if (typeof window.setCurrentUserDataStatus === 'function') {{
         window.setCurrentUserDataStatus(String(promiseId || 'promiseId'), {{
           availableBalance: _balanceKb,
-          userStatus: _userStatus
+          userStatus: 1
         }});
       }}
     }},
@@ -527,7 +513,6 @@ pub fn build_feature_bridge_init_script(
         token_str = token_str,
         email_str = email_str,
         available_kb = available_kb,
-        user_status = user_status,
         is_povo_ai = is_povo_ai,
     )
 }
@@ -557,11 +542,6 @@ pub fn open_feature_webview(
         .and_then(|a| a.usage.as_ref())
         .map(|u| u.total_left_kb.round() as i64)
         .unwrap_or(0);
-    let user_status = map_account_status_to_user_status(
-        account_summary
-            .as_ref()
-            .and_then(|a| a.account_status.as_deref()),
-    );
 
     let short_id: String = account_id
         .chars()
@@ -573,8 +553,7 @@ pub fn open_feature_webview(
         let _ = existing.close();
     }
 
-    let init_script =
-        build_feature_bridge_init_script(kind, Some(token), email, available_kb, user_status);
+    let init_script = build_feature_bridge_init_script(kind, Some(token), email, available_kb);
     let blank_url = Url::parse("about:blank").map_err(|e| e.to_string())?;
     let target_url = Url::parse(kind.url()).map_err(|e| e.to_string())?;
 
@@ -712,22 +691,16 @@ mod tests {
             "POVO_ANDROID_WEB_BRIDGE"
         );
 
-        assert_eq!(map_account_status_to_user_status(Some("ACTIVE")), 1);
-        assert_eq!(map_account_status_to_user_status(None), 1);
-        assert_eq!(map_account_status_to_user_status(Some("SUSPENDED")), 0);
-        assert_eq!(map_account_status_to_user_status(Some("INACTIVE")), 0);
-
         let atelier_script = build_feature_bridge_init_script(
             FeatureWebApp::AtelierPovo,
             Some("tok-1"),
             Some("user@example.invalid"),
             1048576,
-            1,
         );
         assert!(atelier_script.contains("POVO_ANDROID_WEB_BRIDGE"));
         assert!(atelier_script.contains("refreshXAuthToken"));
         assert!(atelier_script.contains("getPovoAIUserWhitelisted"));
         assert!(atelier_script.contains("setCurrentUserDataStatus"));
-        assert!(atelier_script.contains("const _userStatus = 1;"));
+        assert!(atelier_script.contains("userStatus: 1"));
     }
 }
