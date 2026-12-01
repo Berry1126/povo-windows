@@ -376,6 +376,19 @@ pub struct ReleaseCheckResult {
     pub release_url: Option<String>,
     pub published_at: Option<String>,
     pub notes: Option<String>,
+    pub asset_name: Option<String>,
+    pub download_url: Option<String>,
+    pub sha256_url: Option<String>,
+    pub install_mode: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateProgressEvent {
+    pub stage: String,
+    pub downloaded_bytes: u64,
+    pub total_bytes: Option<u64>,
+    pub percent: Option<u8>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

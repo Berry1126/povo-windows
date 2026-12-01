@@ -180,6 +180,17 @@ export interface ReleaseCheckResult {
   releaseUrl: string | null;
   publishedAt: string | null;
   notes: string | null;
+  assetName: string | null;
+  downloadUrl: string | null;
+  sha256Url: string | null;
+  installMode: string;
+}
+
+export interface UpdateProgressEvent {
+  stage: "checking" | "downloading" | "verifying" | "applying" | string;
+  downloadedBytes: number;
+  totalBytes: number | null;
+  percent: number | null;
 }
 
 export interface PurchaseExecutionResult {

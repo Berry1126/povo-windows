@@ -466,6 +466,13 @@ async fn check_github_updates() -> Result<ReleaseCheckResult, String> {
 }
 
 #[tauri::command]
+async fn download_and_install_update(app: AppHandle) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || updater::download_and_apply_update(&app))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 async fn open_external_url(app: AppHandle, url: String) -> Result<(), String> {
     let parsed = url::Url::parse(&url).map_err(|e| e.to_string())?;
     if !matches!(parsed.scheme(), "http" | "https") {
@@ -559,6 +566,7 @@ pub fn run() {
             save_settings,
             export_accounts_file,
             check_github_updates,
+            download_and_install_update,
             open_external_url,
             raw_api_get,
         ])

@@ -1,7 +1,12 @@
-import { useState } from "react";
-import { ExternalLink, RefreshCw, X } from "lucide-react";
-import { api } from "../lib/tauri";
-import type { AppSettings, ReleaseCheckResult, ThemeMode } from "../types/povo";
+import { useEffect, useState } from "react";
+import { Download, ExternalLink, RefreshCw, X } from "lucide-react";
+import { api, onUpdateProgress } from "../lib/tauri";
+import type {
+  AppSettings,
+  ReleaseCheckResult,
+  ThemeMode,
+  UpdateProgressEvent,
+} from "../types/povo";
 
 interface SettingsModalProps {
   settings: AppSettings;
@@ -26,10 +31,25 @@ export function SettingsModal({
   const [draft, setDraft] = useState<AppSettings>(settings);
   const [saving, setSaving] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [installingUpdate, setInstallingUpdate] = useState(false);
+  const [updateProgress, setUpdateProgress] =
+    useState<UpdateProgressEvent | null>(null);
   const [releaseInfo, setReleaseInfo] = useState<ReleaseCheckResult | null>(
     null
   );
   const [updateError, setUpdateError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    void onUpdateProgress((evt) => {
+      setUpdateProgress(evt);
+    }).then((fn) => {
+      unlisten = fn;
+    });
+    return () => {
+      unlisten?.();
+    };
+  }, []);
 
   async function previewScale(nextScale: number) {
     const clamped = Math.round(Math.min(1.5, Math.max(0.7, nextScale)) * 100) / 100;
@@ -65,6 +85,23 @@ export function SettingsModal({
       setUpdateError(String(err));
     } finally {
       setCheckingUpdate(false);
+    }
+  }
+
+  async function handleInstallUpdate() {
+    setInstallingUpdate(true);
+    setUpdateError(null);
+    setUpdateProgress({
+      stage: "checking",
+      downloadedBytes: 0,
+      totalBytes: null,
+      percent: null,
+    });
+    try {
+      await api.downloadAndInstallUpdate();
+    } catch (err) {
+      setUpdateError(String(err));
+      setInstallingUpdate(false);
     }
   }
 
@@ -317,12 +354,12 @@ export function SettingsModal({
               <div>
                 <div className="font-bold">バージョン・GitHub 更新確認</div>
                 <div style={{ color: "var(--text-secondary)" }}>
-                  現在: v{releaseInfo?.currentVersion ?? "1.0.1"}
+                  現在: v{releaseInfo?.currentVersion ?? "1.0.2"}
                 </div>
               </div>
               <button
                 type="button"
-                disabled={checkingUpdate}
+                disabled={checkingUpdate || installingUpdate}
                 onClick={handleCheckUpdates}
                 className="flex items-center gap-1 rounded-lg border px-3 py-1.5 font-semibold"
                 style={{
@@ -337,7 +374,7 @@ export function SettingsModal({
               </button>
             </div>
             {releaseInfo ? (
-              <div className="mt-2 space-y-1">
+              <div className="mt-2.5 space-y-2">
                 <div>
                   {releaseInfo.hasUpdate
                     ? `新しいバージョン v${releaseInfo.latestVersion} が利用可能です。`
@@ -345,13 +382,67 @@ export function SettingsModal({
                       ? `最新バージョンです (v${releaseInfo.latestVersion})。`
                       : releaseInfo.notes}
                 </div>
+
+                {releaseInfo.hasUpdate && releaseInfo.downloadUrl ? (
+                  <div className="space-y-2">
+                    <button
+                      type="button"
+                      disabled={installingUpdate}
+                      onClick={handleInstallUpdate}
+                      className="flex w-full items-center justify-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold disabled:opacity-60"
+                      style={{
+                        backgroundColor: "var(--accent-bg)",
+                        color: "var(--accent-fg)",
+                      }}
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      {installingUpdate
+                        ? "更新を適用中..."
+                        : `v${releaseInfo.latestVersion} へ今すぐ更新して再起動`}
+                    </button>
+                    {updateProgress ? (
+                      <div className="space-y-1">
+                        <div
+                          className="flex justify-between text-[11px] tabular-nums"
+                          style={{ color: "var(--text-secondary)" }}
+                        >
+                          <span>
+                            {updateProgress.stage === "checking"
+                              ? "リリースを確認中..."
+                              : updateProgress.stage === "downloading"
+                                ? "ダウンロード中..."
+                                : updateProgress.stage === "verifying"
+                                  ? "SHA-256 を検証中..."
+                                  : "更新を適用して再起動中..."}
+                          </span>
+                          {updateProgress.percent !== null ? (
+                            <span>{updateProgress.percent}%</span>
+                          ) : null}
+                        </div>
+                        <div
+                          className="h-1.5 w-full overflow-hidden rounded-full"
+                          style={{ backgroundColor: "var(--bg-surface)" }}
+                        >
+                          <div
+                            className="h-full transition-all"
+                            style={{
+                              width: `${updateProgress.percent ?? 100}%`,
+                              backgroundColor: "var(--accent-bg)",
+                            }}
+                          />
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+
                 {releaseInfo.releaseUrl ? (
                   <button
                     type="button"
                     onClick={() => api.openExternalUrl(releaseInfo.releaseUrl!)}
                     className="inline-flex items-center gap-1 font-bold underline"
                   >
-                    GitHub Releases を開く
+                    リリースノートを見る
                     <ExternalLink className="h-3 w-3" />
                   </button>
                 ) : null}

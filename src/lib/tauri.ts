@@ -11,6 +11,7 @@ import type {
   ReleaseCheckResult,
   ThreeDsCompleteEvent,
   ToppingSection,
+  UpdateProgressEvent,
 } from "../types/povo";
 
 export const api = {
@@ -104,6 +105,9 @@ export const api = {
   checkGithubUpdates: () =>
     invoke<ReleaseCheckResult>("check_github_updates"),
 
+  downloadAndInstallUpdate: () =>
+    invoke<void>("download_and_install_update"),
+
   openExternalUrl: (url: string) =>
     invoke<void>("open_external_url", { url }),
 
@@ -135,6 +139,14 @@ export function onOfficialWebClosed(
   return listen<{ accountId: string; completed: boolean }>(
     "povo://official-web-closed",
     (e) => cb(e.payload)
+  );
+}
+
+export function onUpdateProgress(
+  cb: (payload: UpdateProgressEvent) => void
+): Promise<UnlistenFn> {
+  return listen<UpdateProgressEvent>("povo://update-progress", (e) =>
+    cb(e.payload)
   );
 }
 

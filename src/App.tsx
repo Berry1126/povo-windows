@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Plus, Smartphone } from "lucide-react";
+import { Download, Plus, Smartphone, X } from "lucide-react";
 import { AccountDetail } from "./components/AccountDetail";
 import { CompareView } from "./components/CompareView";
 import { LoginWizardModal } from "./components/LoginWizardModal";
@@ -10,8 +10,15 @@ import {
   onAccountsUpdated,
   onOfficialWebClosed,
   onSelectAccount,
+  onUpdateProgress,
 } from "./lib/tauri";
-import type { AccountSummary, AppSettings, ThemeMode } from "./types/povo";
+import type {
+  AccountSummary,
+  AppSettings,
+  ReleaseCheckResult,
+  ThemeMode,
+  UpdateProgressEvent,
+} from "./types/povo";
 
 const DEFAULT_SETTINGS: AppSettings = {
   theme: "system",
@@ -52,6 +59,13 @@ export function App() {
     phone?: string | null;
   } | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [availableUpdate, setAvailableUpdate] =
+    useState<ReleaseCheckResult | null>(null);
+  const [updateBannerDismissed, setUpdateBannerDismissed] = useState(false);
+  const [updatingApp, setUpdatingApp] = useState(false);
+  const [updateProgress, setUpdateProgress] =
+    useState<UpdateProgressEvent | null>(null);
+  const [updateError, setUpdateError] = useState<string | null>(null);
 
   const loadAll = useCallback(async () => {
     const [accs, cfg] = await Promise.all([
@@ -69,6 +83,17 @@ export function App() {
 
   useEffect(() => {
     void loadAll();
+    const timer = setTimeout(() => {
+      void api
+        .checkGithubUpdates()
+        .then((res) => {
+          if (res.hasUpdate && res.downloadUrl) {
+            setAvailableUpdate(res);
+          }
+        })
+        .catch(() => {});
+    }, 3000);
+    return () => clearTimeout(timer);
   }, [loadAll]);
 
   useEffect(() => {
@@ -102,6 +127,10 @@ export function App() {
         const list = await api.listAccounts();
         setAccounts(list);
       }
+    }).then((u) => unlisteners.push(u));
+
+    void onUpdateProgress((evt) => {
+      setUpdateProgress(evt);
     }).then((u) => unlisteners.push(u));
 
     return () => {
@@ -166,6 +195,17 @@ export function App() {
     applyDocumentTheme(next.theme);
   }
 
+  async function handleBannerUpdate() {
+    setUpdatingApp(true);
+    setUpdateError(null);
+    try {
+      await api.downloadAndInstallUpdate();
+    } catch (err) {
+      setUpdateError(String(err));
+      setUpdatingApp(false);
+    }
+  }
+
   const selectedAccount =
     accounts.find((a) => a.id === selectedId) ?? accounts[0] ?? null;
 
@@ -189,68 +229,118 @@ export function App() {
       />
 
       <main
-        className="flex-1 overflow-hidden"
+        className="flex flex-1 flex-col overflow-hidden"
         style={{ backgroundColor: "var(--bg-canvas)" }}
       >
-        {viewMode === "compare" ? (
-          <CompareView
-            accounts={accounts}
-            onSelectAccount={(id) => {
-              setSelectedId(id);
-              setViewMode("detail");
+        {availableUpdate && !updateBannerDismissed ? (
+          <div
+            className="flex flex-wrap items-center justify-between gap-2 border-b px-5 py-2 text-xs"
+            style={{
+              backgroundColor: "var(--accent-soft)",
+              borderColor: "var(--border-subtle)",
             }}
-          />
-        ) : selectedAccount ? (
-          <AccountDetail
-            account={selectedAccount}
-            refreshing={refreshingIds.has(selectedAccount.id) || refreshingAll}
-            onRefresh={(forceBills) =>
-              handleRefreshOne(selectedAccount.id, forceBills)
-            }
-            onRelogin={() =>
-              setLoginTarget({
-                existingAccountId: selectedAccount.id,
-                email: selectedAccount.email,
-                phone: selectedAccount.msisdn,
-              })
-            }
-            onDelete={() => handleDeleteAccount(selectedAccount.id)}
-            onUpdated={loadAll}
-          />
-        ) : (
-          <div className="flex h-full flex-col items-center justify-center p-8 text-center">
-            <div
-              className="flex h-14 w-14 items-center justify-center rounded-2xl"
-              style={{
-                backgroundColor: "var(--brand-yellow)",
-                color: "var(--brand-ink)",
-              }}
-            >
-              <Smartphone className="h-7 w-7" />
+          >
+            <div className="flex items-center gap-2 font-semibold">
+              <Download className="h-3.5 w-3.5 shrink-0" />
+              <span>
+                新しいバージョン v{availableUpdate.latestVersion} が利用可能です
+                {updateProgress?.percent !== null &&
+                updateProgress?.percent !== undefined
+                  ? ` (${updateProgress.percent}%)`
+                  : ""}
+              </span>
+              {updateError ? (
+                <span style={{ color: "var(--danger)" }}>— {updateError}</span>
+              ) : null}
             </div>
-            <h1 className="mt-4 text-xl font-extrabold tracking-tight">
-              povo2.0 マルチアカウント管理
-            </h1>
-            <p
-              className="mt-2 max-w-md text-xs leading-relaxed"
-              style={{ color: "var(--text-secondary)" }}
-            >
-              複数の povo2.0 回線のデータ残量、契約中トッピング、請求書PDF、180日ルールの利用停止目安をデスクトップで一括管理できます。認証情報は Windows DPAPI で暗号化してローカルに保存されます。
-            </p>
-            <button
-              type="button"
-              onClick={() => setLoginTarget({})}
-              className="mt-5 flex items-center gap-1.5 rounded-xl px-5 py-2.5 text-xs font-bold"
-              style={{
-                backgroundColor: "var(--accent-bg)",
-                color: "var(--accent-fg)",
-              }}
-            >
-              <Plus className="h-4 w-4" />
-              最初の回線を追加する
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={updatingApp}
+                onClick={handleBannerUpdate}
+                className="rounded-lg px-3 py-1 text-xs font-bold disabled:opacity-60"
+                style={{
+                  backgroundColor: "var(--accent-bg)",
+                  color: "var(--accent-fg)",
+                }}
+              >
+                {updatingApp ? "更新中..." : "今すぐ更新"}
+              </button>
+              {!updatingApp ? (
+                <button
+                  type="button"
+                  onClick={() => setUpdateBannerDismissed(true)}
+                  title="閉じる"
+                  className="rounded p-1 hover:bg-black/10"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              ) : null}
+            </div>
           </div>
-        )}
+        ) : null}
+
+        <div className="flex-1 overflow-hidden">
+          {viewMode === "compare" ? (
+            <CompareView
+              accounts={accounts}
+              onSelectAccount={(id) => {
+                setSelectedId(id);
+                setViewMode("detail");
+              }}
+            />
+          ) : selectedAccount ? (
+            <AccountDetail
+              account={selectedAccount}
+              refreshing={refreshingIds.has(selectedAccount.id) || refreshingAll}
+              onRefresh={(forceBills) =>
+                handleRefreshOne(selectedAccount.id, forceBills)
+              }
+              onRelogin={() =>
+                setLoginTarget({
+                  existingAccountId: selectedAccount.id,
+                  email: selectedAccount.email,
+                  phone: selectedAccount.msisdn,
+                })
+              }
+              onDelete={() => handleDeleteAccount(selectedAccount.id)}
+              onUpdated={loadAll}
+            />
+          ) : (
+            <div className="flex h-full flex-col items-center justify-center p-8 text-center">
+              <div
+                className="flex h-14 w-14 items-center justify-center rounded-2xl"
+                style={{
+                  backgroundColor: "var(--brand-yellow)",
+                  color: "var(--brand-ink)",
+                }}
+              >
+                <Smartphone className="h-7 w-7" />
+              </div>
+              <h1 className="mt-4 text-xl font-extrabold tracking-tight">
+                povo2.0 マルチアカウント管理
+              </h1>
+              <p
+                className="mt-2 max-w-md text-xs leading-relaxed"
+                style={{ color: "var(--text-secondary)" }}
+              >
+                複数の povo2.0 回線のデータ残量、契約中トッピング、請求書PDF、180日ルールの利用停止目安をデスクトップで一括管理できます。認証情報は Windows DPAPI で暗号化してローカルに保存されます。
+              </p>
+              <button
+                type="button"
+                onClick={() => setLoginTarget({})}
+                className="mt-5 flex items-center gap-1.5 rounded-xl px-5 py-2.5 text-xs font-bold"
+                style={{
+                  backgroundColor: "var(--accent-bg)",
+                  color: "var(--accent-fg)",
+                }}
+              >
+                <Plus className="h-4 w-4" />
+                最初の回線を追加する
+              </button>
+            </div>
+          )}
+        </div>
       </main>
 
       {loginTarget ? (

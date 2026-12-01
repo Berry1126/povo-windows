@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "povo-manager",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "identifier": "jp.povo.manager.windows",
   "build": {
     "beforeDevCommand": "npm.cmd run dev",
