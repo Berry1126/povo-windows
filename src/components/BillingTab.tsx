@@ -2,7 +2,26 @@ import { useState } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { Download, FileText, RefreshCw } from "lucide-react";
 import { api, formatEpochMs } from "../lib/tauri";
-import type { AccountSummary, BillItem } from "../types/povo";
+import type { AccountSummary, BillItem, MoneyValue } from "../types/povo";
+
+const TRAILING_CURRENCY = new Set(["円", "圓", "JPY", "yen"]);
+
+function formatMoney(m: MoneyValue | null | undefined): string | null {
+  if (!m) return null;
+  const isInt = Math.abs(m.value - Math.round(m.value)) < 0.005;
+  const numStr = isInt
+    ? Math.round(m.value).toLocaleString("ja-JP")
+    : m.value.toLocaleString("ja-JP", { maximumFractionDigits: 2 });
+  const pre = m.prefix?.trim() ?? "";
+  if (pre) {
+    return TRAILING_CURRENCY.has(pre) ? `${numStr}${pre}` : `${pre}${numStr}`;
+  }
+  const post = m.postfix?.trim() ?? "";
+  if (post && post !== "JPY") {
+    return `${numStr}${post}`;
+  }
+  return `${numStr}円`;
+}
 
 interface BillingTabProps {
   account: AccountSummary;
@@ -120,7 +139,7 @@ export function BillingTab({
           {/* Upcoming Bills */}
           <BillSection
             title="次回請求予定"
-            summaryAmount={bills.upcomingTotal?.formatted}
+            summaryAmount={formatMoney(bills.upcomingTotal)}
             items={bills.upcoming}
             downloadingId={downloadingId}
             onOpenPdf={(b) => handlePdfAction(b, false)}
@@ -130,7 +149,7 @@ export function BillingTab({
           {/* Instant Charges */}
           <BillSection
             title="都度課金・即時決済"
-            summaryAmount={bills.instantChargesPaid?.formatted}
+            summaryAmount={formatMoney(bills.instantChargesPaid)}
             items={bills.instantCharges}
             downloadingId={downloadingId}
             onOpenPdf={(b) => handlePdfAction(b, false)}
@@ -242,7 +261,7 @@ function BillSection({
 
               <div className="flex items-center gap-2.5">
                 <span className="text-sm font-extrabold tabular-nums">
-                  {bill.amount?.formatted ?? "—"}
+                  {formatMoney(bill.amount) ?? "—"}
                 </span>
                 {bill.hasPdf && bill.billId ? (
                   <div className="flex items-center gap-1.5">

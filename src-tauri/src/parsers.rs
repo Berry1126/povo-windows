@@ -142,20 +142,30 @@ fn get_epoch_millis(parent: Option<&Map<String, Value>>, names: &[&str]) -> Opti
     })
 }
 
-fn format_money(value: f64, prefix: Option<&str>, postfix: Option<&str>) -> String {
+pub fn format_money(value: f64, prefix: Option<&str>, postfix: Option<&str>) -> String {
     let rounded = value.round() as i64;
     let num_str = if (value - rounded as f64).abs() < 0.005 {
         format_with_commas(rounded)
     } else {
-        format!("{:.2}", value)
+        let s = format!("{:.2}", value);
+        s.trim_end_matches('0').trim_end_matches('.').to_string()
     };
-    let pre = prefix.unwrap_or("");
-    let post = postfix.unwrap_or("");
-    if pre.is_empty() && post.is_empty() {
-        format!("¥{}", num_str)
-    } else {
-        format!("{}{}{}", pre, num_str, post)
+
+    if let Some(symbol) = prefix.map(str::trim).filter(|s| !s.is_empty()) {
+        if matches!(symbol, "円" | "圓" | "JPY" | "yen") {
+            return format!("{}{}", num_str, symbol);
+        }
+        return format!("{}{}", symbol, num_str);
     }
+
+    if let Some(post) = postfix
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && *s != "JPY")
+    {
+        return format!("{}{}", num_str, post);
+    }
+
+    format!("{}円", num_str)
 }
 
 fn format_with_commas(n: i64) -> String {
@@ -769,5 +779,14 @@ mod tests {
                 .unwrap();
         assert_eq!(overdue.days_left, -2);
         assert!(overdue.overdue);
+    }
+
+    #[test]
+    fn money_formatting_places_yen_word_after_amount_and_drops_redundant_jpy() {
+        assert_eq!(format_money(0.0, Some("円"), Some("JPY")), "0円");
+        assert_eq!(format_money(21100.0, Some("円"), Some("JPY")), "21,100円");
+        assert_eq!(format_money(990.0, Some("¥"), Some("JPY")), "¥990");
+        assert_eq!(format_money(330.0, None, Some("JPY")), "330円");
+        assert_eq!(format_money(100.0, None, None), "100円");
     }
 }
