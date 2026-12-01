@@ -1,0 +1,79 @@
+name: Windows Build & Release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout povo-windows
+        uses: actions/checkout@v4
+        with:
+          path: povo-windows
+
+      - name: Checkout povo-core
+        uses: actions/checkout@v4
+        with:
+          repository: Berry1126/povo-core
+          path: povo-core
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: povo-windows/package-lock.json
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install frontend dependencies
+        working-directory: povo-windows
+        run: npm ci
+
+      - name: Typecheck and build frontend
+        working-directory: povo-windows
+        run: |
+          npx tsc --noEmit
+          npm run build
+
+      - name: Run Rust unit tests
+        working-directory: povo-windows
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: Build Tauri Windows installers
+        uses: tauri-apps/tauri-action@v0
+        with:
+          projectPath: povo-windows
+          tagName: ${{ github.ref_name }}
+          releaseName: "povo-windows ${{ github.ref_name }}"
+          releaseDraft: true
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Package Portable ZIP
+        shell: pwsh
+        run: |
+          $exe = "povo-windows/src-tauri/target/release/povo-windows.exe"
+          $outDir = "povo-windows/portable-dist"
+          New-Item -ItemType Directory -Force $outDir | Out-Null
+          Copy-Item $exe "$outDir/povo-windows.exe"
+          Compress-Archive -Path "$outDir/povo-windows.exe" -DestinationPath "povo-windows/povo-windows-portable-x64.zip" -Force
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: povo-windows-artifacts
+          path: |
+            povo-windows/povo-windows-portable-x64.zip
+            povo-windows/src-tauri/target/release/bundle/nsis/*.exe
+            povo-windows/src-tauri/target/release/bundle/msi/*.msi

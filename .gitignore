@@ -1,0 +1,18 @@
+# Dependencies & Build
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# Tauri / Rust
+src-tauri/target/
+Cargo.lock
+
+# Secrets / Local Data
+.env
+.env.*
+*.db
+*.db-wal
+*.db-shm
+*.pdf
+*.log

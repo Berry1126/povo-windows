@@ -1,0 +1,116 @@
+@import "tailwindcss";
+
+:root,
+[data-theme="light"] {
+  --bg-canvas: #f6f7f9;
+  --bg-sidebar: #ffffff;
+  --bg-surface: #ffffff;
+  --bg-surface-muted: #f0f2f5;
+  --bg-hover: #eaedf2;
+  --bg-active: #eef2ff;
+  --border-subtle: #e2e5eb;
+  --border-strong: #c9ced8;
+  --text-primary: #14161f;
+  --text-secondary: #4e5566;
+  --text-muted: #7b8394;
+  --accent-bg: #1e293b;
+  --accent-fg: #ffffff;
+  --accent-soft: #e2e8f0;
+  --brand-yellow: #ffe34b;
+  --brand-ink: #1b1a26;
+  --danger: #dc2626;
+  --danger-soft: #fef2f2;
+  --warning: #d97706;
+  --warning-soft: #fffbeb;
+  --success: #15803d;
+  --success-soft: #f0fdf4;
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --bg-canvas: #0f1117;
+  --bg-sidebar: #161922;
+  --bg-surface: #1b1f2a;
+  --bg-surface-muted: #222736;
+  --bg-hover: #282e40;
+  --bg-active: #2c3347;
+  --border-subtle: #2a3040;
+  --border-strong: #3a4258;
+  --text-primary: #f1f3f8;
+  --text-secondary: #b4bccb;
+  --text-muted: #7c8599;
+  --accent-bg: #ffe34b;
+  --accent-fg: #1b1a26;
+  --accent-soft: #2e2c1a;
+  --brand-yellow: #ffe34b;
+  --brand-ink: #1b1a26;
+  --danger: #f87171;
+  --danger-soft: #3a1a1d;
+  --warning: #fbbf24;
+  --warning-soft: #382c12;
+  --success: #4ade80;
+  --success-soft: #143322;
+  color-scheme: dark;
+}
+
+[data-theme="povo"] {
+  --bg-canvas: #fffdf0;
+  --bg-sidebar: #ffe34b;
+  --bg-surface: #ffffff;
+  --bg-surface-muted: #fff7cc;
+  --bg-hover: #ffef99;
+  --bg-active: #1b1a26;
+  --border-subtle: #eadc8a;
+  --border-strong: #c9b95b;
+  --text-primary: #1b1a26;
+  --text-secondary: #434057;
+  --text-muted: #6c6882;
+  --accent-bg: #1b1a26;
+  --accent-fg: #ffe34b;
+  --accent-soft: #fff3b0;
+  --brand-yellow: #ffe34b;
+  --brand-ink: #1b1a26;
+  --danger: #c81e1e;
+  --danger-soft: #fee2e2;
+  --warning: #b45309;
+  --warning-soft: #fef3c7;
+  --success: #15803d;
+  --success-soft: #dcfce7;
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: "Yu Gothic UI", "Meiryo UI", "Segoe UI", system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  font-size: 14px;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom slim scrollbar for desktop pane */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 9999px;
+}
