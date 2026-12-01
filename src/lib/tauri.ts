@@ -87,6 +87,12 @@ export const api = {
     needsXauth: boolean;
   }) => invoke<void>("open_official_web_page", params),
 
+  openPovoAi: (accountId: string) =>
+    invoke<void>("open_povo_ai", { accountId }),
+
+  openAtelierPovo: (accountId: string) =>
+    invoke<void>("open_atelier_povo", { accountId }),
+
   setUiScale: (scale: number) => invoke<number>("set_ui_scale", { scale }),
   getSettings: () => invoke<AppSettings>("get_settings"),
   saveSettings: (settings: AppSettings) =>

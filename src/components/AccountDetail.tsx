@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { KeyRound, RefreshCw, Trash2 } from "lucide-react";
-import { accountDisplayName } from "../lib/tauri";
+import { KeyRound, Palette, RefreshCw, Sparkles, Trash2 } from "lucide-react";
+import { accountDisplayName, api } from "../lib/tauri";
 import type { AccountSummary } from "../types/povo";
 import { BillingTab } from "./BillingTab";
 import { ContractTab } from "./ContractTab";
@@ -73,7 +73,34 @@ export function AccountDetail({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void api.openPovoAi(account.id)}
+            title="povo AI を WebView で開く"
+            className="flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors hover:bg-black/5"
+            style={{
+              borderColor: "var(--border-strong)",
+              backgroundColor: "var(--bg-canvas)",
+            }}
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            povo AI
+          </button>
+          <button
+            type="button"
+            onClick={() => void api.openAtelierPovo(account.id)}
+            title="アトリエpovo を WebView で開く"
+            className="flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors hover:bg-black/5"
+            style={{
+              borderColor: "var(--border-strong)",
+              backgroundColor: "var(--bg-canvas)",
+            }}
+          >
+            <Palette className="h-3.5 w-3.5" />
+            アトリエpovo
+          </button>
+
           {account.needsRelogin ? (
             <button
               type="button"

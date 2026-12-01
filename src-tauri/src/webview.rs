@@ -2,11 +2,61 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::{webview::Cookie, AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_opener::OpenerExt;
 use url::Url;
 
 use crate::povo_service::{PovoService, APP_VERSION};
+
+pub const POVO_AI_URL: &str = "https://aistore.circles.life/ai-chatbox?tenant=povo";
+pub const POVO_AI_COOKIE_DOMAIN: &str = ".circles.life";
+pub const ATELIER_POVO_URL: &str = "https://explore.povo-innov.net";
+pub const ATELIER_POVO_COOKIE_DOMAIN: &str = ".povo-innov.net";
+pub const FEATURE_APP_VERSION: &str = "1.72.0-JP";
+pub const MOBILE_WEBVIEW_UA: &str = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Mobile Safari/537.36";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FeatureWebApp {
+    PovoAi,
+    AtelierPovo,
+}
+
+impl FeatureWebApp {
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::PovoAi => "povo AI",
+            Self::AtelierPovo => "アトリエpovo",
+        }
+    }
+
+    pub fn url(self) -> &'static str {
+        match self {
+            Self::PovoAi => POVO_AI_URL,
+            Self::AtelierPovo => ATELIER_POVO_URL,
+        }
+    }
+
+    pub fn cookie_domain(self) -> &'static str {
+        match self {
+            Self::PovoAi => POVO_AI_COOKIE_DOMAIN,
+            Self::AtelierPovo => ATELIER_POVO_COOKIE_DOMAIN,
+        }
+    }
+
+    pub fn bridge_name(self) -> &'static str {
+        match self {
+            Self::PovoAi => "AndroidShareHandlerV1",
+            Self::AtelierPovo => "POVO_ANDROID_WEB_BRIDGE",
+        }
+    }
+
+    pub fn label_prefix(self) -> &'static str {
+        match self {
+            Self::PovoAi => "povo-ai",
+            Self::AtelierPovo => "povo-atelier",
+        }
+    }
+}
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -366,6 +416,201 @@ pub fn open_3ds_webview(
     Ok(())
 }
 
+pub fn build_feature_bridge_init_script(
+    kind: FeatureWebApp,
+    token_opt: Option<&str>,
+    email_opt: Option<&str>,
+    available_kb: i64,
+) -> String {
+    let bridge_name = kind.bridge_name();
+    let numeric_version = FEATURE_APP_VERSION.split('-').next().unwrap_or("1.72.0");
+    let ver_json = serde_json::to_string(&serde_json::json!({ "app_version": numeric_version }))
+        .unwrap_or_else(|_| r#"{"app_version":"1.72.0"}"#.to_string());
+    let token_str = serde_json::to_string(token_opt.unwrap_or("")).unwrap_or_else(|_| "\"\"".into());
+    let email_str = serde_json::to_string(email_opt.unwrap_or("")).unwrap_or_else(|_| "\"\"".into());
+    let is_povo_ai = matches!(kind, FeatureWebApp::PovoAi);
+
+    format!(
+        r#"(function() {{
+  if (window[{bridge_name_json}]) return;
+  const _appVer = {ver_json};
+  const _token = {token_str};
+  const _email = {email_str};
+  const _balanceKb = {available_kb};
+  const _isPovoAi = {is_povo_ai};
+  const _safeCb = /^[A-Za-z_$][A-Za-z0-9_$]{{0,63}}$/;
+
+  function _isAllowedOrigin() {{
+    const h = (window.location && window.location.hostname || '').toLowerCase();
+    return h === 'povo.jp' || h.endsWith('.povo.jp')
+      || h === 'povo-innov.net' || h.endsWith('.povo-innov.net')
+      || h === 'circles.life' || h.endsWith('.circles.life')
+      || h === 'circleslife.co' || h.endsWith('.circleslife.co');
+  }}
+
+  const _bridge = {{
+    getAppVersion: function() {{
+      return JSON.stringify(_appVer);
+    }},
+    refreshXAuthToken: function(callbackName, promiseId) {{
+      if (!_isAllowedOrigin() || !_token) return;
+      if (typeof callbackName !== 'string' || !_safeCb.test(callbackName)) return;
+      const fn = window[callbackName];
+      if (typeof fn !== 'function') return;
+      if (promiseId !== undefined && promiseId !== null) {{
+        fn(String(promiseId), JSON.stringify({{ "X-Auth": _token, "promiseId": String(promiseId) }}));
+      }} else {{
+        fn(JSON.stringify({{ "X-Auth": _token }}));
+      }}
+    }},
+    getCurrentUserDataStatus: function(promiseId) {{
+      if (!_isAllowedOrigin()) return;
+      if (typeof window.setCurrentUserDataStatus === 'function') {{
+        window.setCurrentUserDataStatus(String(promiseId || 'promiseId'), {{
+          availableBalance: _balanceKb,
+          userStatus: 0
+        }});
+      }}
+    }},
+    getUserEmailId: function(_callback) {{
+      if (!_isAllowedOrigin() || !_email) return;
+      if (typeof window.setUserEmailIdAndroid === 'function') {{
+        window.setUserEmailIdAndroid({{ emailId: _email }});
+      }}
+    }},
+    getPovoAIUserWhitelisted: function(_callback) {{
+      if (!_isAllowedOrigin()) return;
+      if (typeof window.setPovoAIUserWhitelistedAndroid === 'function') {{
+        window.setPovoAIUserWhitelistedAndroid({{ isWhitelisted: true }});
+      }}
+    }},
+    closeExploreWebview: function() {{
+      window.close();
+    }},
+    initiateToppingPurchaseJourney: function(_promiseId, _sku) {{}},
+    sendInstrumentationEvent: function(_name, _data) {{}}
+  }};
+
+  if (_isPovoAi) {{
+    _bridge.shareText = function(text) {{
+      if (navigator.clipboard && typeof text === 'string') {{
+        navigator.clipboard.writeText(text).catch(function() {{}});
+      }}
+    }};
+    _bridge.shareImage = function() {{}};
+  }}
+
+  window[{bridge_name_json}] = _bridge;
+
+  window.addEventListener('DOMContentLoaded', function() {{
+    if (_isAllowedOrigin() && typeof window.setPovoAIScreenStateChanged === 'function') {{
+      try {{ window.setPovoAIScreenStateChanged({{ isActive: true }}); }} catch (_e) {{}}
+    }}
+  }});
+}})();"#,
+        bridge_name_json = serde_json::to_string(bridge_name).unwrap_or_else(|_| "\"POVO_ANDROID_WEB_BRIDGE\"".into()),
+        ver_json = ver_json,
+        token_str = token_str,
+        email_str = email_str,
+        available_kb = available_kb,
+        is_povo_ai = is_povo_ai,
+    )
+}
+
+pub fn open_feature_webview(
+    app: &AppHandle,
+    service: &Arc<PovoService>,
+    account_id: String,
+    kind: FeatureWebApp,
+) -> Result<(), String> {
+    let secret = service
+        .db
+        .get_account_secret(&account_id)
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "Account secret not found".to_string())?;
+    let token = secret
+        .auth_token
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| "認証トークンがありません。再ログインしてください。".to_string())?;
+
+    let account_summary = service.db.get_account(&account_id).ok().flatten();
+    let email = account_summary.as_ref().and_then(|a| a.email.as_deref());
+    let available_kb = account_summary
+        .as_ref()
+        .and_then(|a| a.usage.as_ref())
+        .map(|u| u.total_left_kb.round() as i64)
+        .unwrap_or(0);
+
+    let short_id: String = account_id
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .take(12)
+        .collect();
+    let label = format!("{}-{}", kind.label_prefix(), short_id);
+    if let Some(existing) = app.get_webview_window(&label) {
+        let _ = existing.close();
+    }
+
+    let init_script = build_feature_bridge_init_script(kind, Some(token), email, available_kb);
+    let blank_url = Url::parse("about:blank").map_err(|e| e.to_string())?;
+    let target_url = Url::parse(kind.url()).map_err(|e| e.to_string())?;
+
+    let app_handle = app.clone();
+    let service_clone = service.clone();
+    let acc_clone = account_id.clone();
+
+    let win = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(blank_url))
+        .title(kind.title())
+        .inner_size(540.0, 820.0)
+        .center()
+        .user_agent(MOBILE_WEBVIEW_UA)
+        .data_directory(per_account_web_dir(&account_id))
+        .initialization_script(&init_script)
+        .on_navigation(move |nav_url| {
+            let url_str = nav_url.as_str();
+            if url_str == "about:blank" {
+                return true;
+            }
+            if nav_url.scheme().eq_ignore_ascii_case("webfront") {
+                if let Some(new_tok) = extract_rotated_token(url_str) {
+                    let _ = service_clone.update_rotated_token(&acc_clone, &new_tok);
+                }
+                return false;
+            }
+            if let Some(ext_url) = convert_browser_scheme(url_str) {
+                let _ = app_handle.opener().open_url(&ext_url, None::<&str>);
+                return false;
+            }
+            if matches!(nav_url.scheme(), "tel" | "mailto" | "sms" | "smsto") {
+                let _ = app_handle.opener().open_url(url_str, None::<&str>);
+                return false;
+            }
+            matches!(nav_url.scheme(), "http" | "https")
+        })
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    let domain = kind.cookie_domain();
+    let auth_cookie = Cookie::build(("x-auth", token.to_string()))
+        .domain(domain)
+        .path("/")
+        .secure(true)
+        .http_only(true)
+        .build();
+    let ver_cookie = Cookie::build(("x-app-version", FEATURE_APP_VERSION.to_string()))
+        .domain(domain)
+        .path("/")
+        .secure(true)
+        .build();
+
+    let _ = win.set_cookie(auth_cookie);
+    let _ = win.set_cookie(ver_cookie);
+    win.navigate(target_url).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -419,5 +664,42 @@ mod tests {
         assert!(matches_redirect_host_and_path(&redir, "https://povo.jp/success"));
         let other = Url::parse("https://bank.example.jp/acs").unwrap();
         assert!(!matches_redirect_host_and_path(&other, "https://povo.jp/success"));
+    }
+
+    #[test]
+    fn feature_webviews_match_apk_urls_cookies_and_bridges() {
+        assert_eq!(
+            FeatureWebApp::PovoAi.url(),
+            "https://aistore.circles.life/ai-chatbox?tenant=povo"
+        );
+        assert_eq!(FeatureWebApp::PovoAi.cookie_domain(), ".circles.life");
+        assert_eq!(
+            FeatureWebApp::PovoAi.bridge_name(),
+            "AndroidShareHandlerV1"
+        );
+
+        assert_eq!(
+            FeatureWebApp::AtelierPovo.url(),
+            "https://explore.povo-innov.net"
+        );
+        assert_eq!(
+            FeatureWebApp::AtelierPovo.cookie_domain(),
+            ".povo-innov.net"
+        );
+        assert_eq!(
+            FeatureWebApp::AtelierPovo.bridge_name(),
+            "POVO_ANDROID_WEB_BRIDGE"
+        );
+
+        let atelier_script = build_feature_bridge_init_script(
+            FeatureWebApp::AtelierPovo,
+            Some("tok-1"),
+            Some("user@example.invalid"),
+            1048576,
+        );
+        assert!(atelier_script.contains("POVO_ANDROID_WEB_BRIDGE"));
+        assert!(atelier_script.contains("refreshXAuthToken"));
+        assert!(atelier_script.contains("getPovoAIUserWhitelisted"));
+        assert!(atelier_script.contains("setCurrentUserDataStatus"));
     }
 }

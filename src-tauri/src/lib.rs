@@ -361,6 +361,31 @@ async fn open_official_web_page(
     )
 }
 
+#[tauri::command]
+async fn open_povo_ai(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    account_id: String,
+) -> Result<(), String> {
+    let _ = state.service.ensure_fresh_token(&account_id).await;
+    webview::open_feature_webview(&app, &state.service, account_id, webview::FeatureWebApp::PovoAi)
+}
+
+#[tauri::command]
+async fn open_atelier_povo(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    account_id: String,
+) -> Result<(), String> {
+    let _ = state.service.ensure_fresh_token(&account_id).await;
+    webview::open_feature_webview(
+        &app,
+        &state.service,
+        account_id,
+        webview::FeatureWebApp::AtelierPovo,
+    )
+}
+
 fn apply_ui_scale(app: &AppHandle, scale: f64) -> f64 {
     let clamped = (scale.clamp(0.7, 1.5) * 100.0).round() / 100.0;
     if let Some(win) = app.get_webview_window("main") {
@@ -527,6 +552,8 @@ pub fn run() {
             verify_3ds_purchase,
             download_and_open_bill_pdf,
             open_official_web_page,
+            open_povo_ai,
+            open_atelier_povo,
             set_ui_scale,
             get_settings,
             save_settings,

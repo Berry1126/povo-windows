@@ -3,7 +3,9 @@ import {
   CreditCard,
   ExternalLink,
   Mail,
+  Palette,
   ShieldAlert,
+  Sparkles,
   UserCheck,
 } from "lucide-react";
 import { api } from "../lib/tauri";
@@ -216,6 +218,94 @@ export function ContractTab({ account, onUpdated }: ContractTabProps) {
             })}
           </div>
         )}
+      </div>
+
+      {/* povo AI & Atelier povo */}
+      <div
+        className="rounded-xl border p-4"
+        style={{
+          backgroundColor: "var(--bg-surface)",
+          borderColor: "var(--border-subtle)",
+        }}
+      >
+        <div
+          className="flex items-center gap-1.5 text-xs font-semibold"
+          style={{ color: "var(--text-secondary)" }}
+        >
+          <Sparkles className="h-3.5 w-3.5" />
+          povo AI / アトリエpovo（認証済み WebView で開く）
+        </div>
+        <p className="mt-1 text-xs" style={{ color: "var(--text-muted)" }}>
+          この回線の認証トークン（Cookie + 専用 JS ブリッジ）を引き継いで独立した WebView ウィンドウで開きます。
+        </p>
+
+        <div className="mt-3 grid grid-cols-1 gap-2.5 md:grid-cols-2">
+          <button
+            type="button"
+            disabled={openingKind === "povo_ai"}
+            onClick={async () => {
+              setOpeningKind("povo_ai");
+              setWebError(null);
+              try {
+                await api.openPovoAi(account.id);
+              } catch (err) {
+                setWebError(String(err));
+              } finally {
+                setOpeningKind(null);
+              }
+            }}
+            className="flex flex-col items-start rounded-xl border p-3.5 text-left transition-colors hover:bg-black/5"
+            style={{
+              borderColor: "var(--border-strong)",
+              backgroundColor: "var(--bg-canvas)",
+            }}
+          >
+            <div className="flex w-full items-center justify-between">
+              <Sparkles className="h-4 w-4" />
+              <ExternalLink className="h-3.5 w-3.5 opacity-60" />
+            </div>
+            <div className="mt-2.5 text-xs font-bold">povo AI</div>
+            <div
+              className="mt-1 text-[11px] leading-relaxed"
+              style={{ color: "var(--text-secondary)" }}
+            >
+              aistore.circles.life 上の公式 povo AI チャットを開きます
+            </div>
+          </button>
+
+          <button
+            type="button"
+            disabled={openingKind === "atelier_povo"}
+            onClick={async () => {
+              setOpeningKind("atelier_povo");
+              setWebError(null);
+              try {
+                await api.openAtelierPovo(account.id);
+              } catch (err) {
+                setWebError(String(err));
+              } finally {
+                setOpeningKind(null);
+              }
+            }}
+            className="flex flex-col items-start rounded-xl border p-3.5 text-left transition-colors hover:bg-black/5"
+            style={{
+              borderColor: "var(--border-strong)",
+              backgroundColor: "var(--bg-canvas)",
+            }}
+          >
+            <div className="flex w-full items-center justify-between">
+              <Palette className="h-4 w-4" />
+              <ExternalLink className="h-3.5 w-3.5 opacity-60" />
+            </div>
+            <div className="mt-2.5 text-xs font-bold">アトリエpovo</div>
+            <div
+              className="mt-1 text-[11px] leading-relaxed"
+              style={{ color: "var(--text-secondary)" }}
+            >
+              explore.povo-innov.net のアトリエpovo（Explore）を開きます
+            </div>
+          </button>
+        </div>
       </div>
     </div>
   );
